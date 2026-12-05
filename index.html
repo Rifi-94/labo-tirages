@@ -268,12 +268,14 @@ function parseFdjCsv(text,filename,importedAt){const res={game:null,draws:[],err
  const cId=col('annee_numero_de_tirage'),cSeq=col('1er_ou_2eme_tirage'),cComp=col('boule_complementaire'),nb=legacy?6:5;
  const bc=[];for(let i=1;i<=nb;i++)bc.push(col('boule_'+i));
  const sc=hasStar?[col('etoile_1'),col('etoile_2')]:hasChance?[col('numero_chance')]:[];
- for(let li=1;li<lines.length;li++){const f=lines[li].split(sep);const date=parseDate(f[cDate]);
+ const pk=hasStar?['5+2','5+1','5+0','4+2','4+1','3+2','4+0','2+2','3+1','3+0','1+2','2+1','2+0']:['5+1','5+0','4+1','4+0','3+1','3+0','2+1','2+0','1+1'],rc=i=>col('rapport_du_rang'+i+(hasStar?'_euro_millions':'')),pc=legacy?[]:pk.map((_,i)=>rc(i+1)),payOk=pc.length>0&&pc.every(c=>c>=0)&&rc(pk.length+1)<0,payFrom=hasStar?'2016-09-27':'2017-03-06';
+ for(let li=1;li<lines.length;li++){const f=lines[li].split(sep);const date=parseDate(f[cDate]);let pay;
+  if(payOk&&date&&date>=payFrom){pay={};pk.forEach((k,i)=>{const v=parseFloat(String(f[pc[i]]||'').replace(/\s/g,'').replace(',','.'));if(v>0)pay[k]=v;});if(!hasStar&&pay['1+1'])pay['0+1']=pay['1+1'];if(!Object.keys(pay).length)pay=undefined;}
   if(!date){res.errors.push('ligne '+(li+1)+' : date illisible « '+(f[cDate]||'')+' »');continue;}
   const nums=bc.map(c=>parseInt(f[c],10)),bonus=sc.map(c=>parseInt(f[c],10));
   if(nums.some(isNaN)||bonus.some(isNaN)){res.errors.push('ligne '+(li+1)+' ('+date+') : numéro illisible');continue;}
   const seq=cSeq>=0?(parseInt(f[cSeq],10)||1):1;
-  res.draws.push(normalize(res.game,date,nums,bonus,{seq,fdjId:cId>=0?(f[cId]||'').trim():undefined,compl:legacy&&cComp>=0?parseInt(f[cComp],10):undefined,source:'Archive officielle FDJ'+(filename?' · '+filename:''),importedAt,raw:lines[li],order:nums}));}
+  res.draws.push(normalize(res.game,date,nums,bonus,{seq,fdjId:cId>=0?(f[cId]||'').trim():undefined,compl:legacy&&cComp>=0?parseInt(f[cComp],10):undefined,pay,source:'Archive officielle FDJ'+(filename?' · '+filename:''),importedAt,raw:lines[li],order:nums}));}
  return res;}
 /* CSV libre : date ; n1 ; … ; n5 ; (e1 ; e2 | chance) */
 function parseGenericCsv(text,gid,importedAt,source){const G=GAMES[gid],res={game:gid,draws:[],errors:[],format:'CSV libre'};
@@ -706,17 +708,18 @@ function integrity(gid){const D=S.draws[gid],o={total:D.length,missing:[],partia
  o.complete=!o.missing.length&&!o.partial&&!o.gapYears.length;return o;}
 
 /* ---------------- Fusion et enregistrement des tirages ---------------- */
-function classify(gid,draws){const map=new Map(S.draws[gid].map(d=>[d.id,d])),seen=new Set(),out={fresh:[],dup:[],conflicts:[],invalid:[],warn:[]},t=today();
+function classify(gid,draws){const map=new Map(S.draws[gid].map(d=>[d.id,d])),seen=new Set(),out={fresh:[],dup:[],conflicts:[],invalid:[],warn:[]},t=today(),upd=[];
  for(const d of draws){const v=E.validateDraw(gid,d,t);if(v.err.length){out.invalid.push({d,err:v.err});continue;}
   if(seen.has(d.id)){out.dup.push(d);continue;}seen.add(d.id);const ex=map.get(d.id);
-  if(ex){if(E.sameDraw(ex,d))out.dup.push(d);else out.conflicts.push({d,ex});}else{out.fresh.push(d);if(v.warn.length)out.warn.push({d,warn:v.warn});}}
+  if(ex){if(E.sameDraw(ex,d)){if(d.pay&&JSON.stringify(d.pay)!==JSON.stringify(ex.pay)){ex.pay=d.pay;upd.push(ex);}out.dup.push(d);}else out.conflicts.push({d,ex});}else{out.fresh.push(d);if(v.warn.length)out.warn.push({d,warn:v.warn});}}
+ if(upd.length){DB.putMany('draws',upd).catch(()=>{});resolveGrids(gid).then(()=>{if(S.grids.some(g=>g.game===gid&&g.result))render();}).catch(()=>{});}
  return out;}
 async function commit(gid,add,replace){const all=add.concat(replace||[]);if(!all.length)return;const ids=new Set(all.map(d=>d.id));
  try{await DB.putMany('draws',all);}catch(e){toast('Enregistrement impossible : stockage du navigateur plein ou refusé ('+(e&&e.name||e)+'). Exportez une sauvegarde.');journal('erreur',gid,'Échec d’écriture IndexedDB : '+(e&&e.message||e));return;}
  S.draws[gid]=S.draws[gid].filter(d=>!ids.has(d.id)).concat(all);sortDraws(gid);await afterDataChange(gid);}
 async function afterDataChange(gid){await resolveGrids(gid);render();runPipeline(gid);}
 async function resolveGrids(gid){const byDate=new Map(cur(gid).map(d=>[d.date,d]));const ch=[];
- for(const g of S.grids){if(g.game!==gid)continue;const d=byDate.get(g.target);if(d){const r=E.evalGrid(gid,g,d);const nr={m:r.m,b:r.b,key:r.key,gain:r.gain,draw:{nums:d.nums,bonus:d.bonus}};if(JSON.stringify(nr)!==JSON.stringify(g.result)){g.result=nr;ch.push(g);}}else if(g.result){g.result=null;ch.push(g);}}
+ for(const g of S.grids){if(g.game!==gid)continue;const d=byDate.get(g.target);if(d){const r=E.evalGrid(gid,g,d);const pg=d.pay&&d.pay[r.key],nr={m:r.m,b:r.b,key:r.key,gain:pg||r.gain,real:!!pg,draw:{nums:d.nums,bonus:d.bonus}};if(JSON.stringify(nr)!==JSON.stringify(g.result)){g.result=nr;ch.push(g);}}else if(g.result){g.result=null;ch.push(g);}}
  if(ch.length)await DB.putMany('grids',ch).catch(()=>{});}
 
 /* ---------------- Lecture de fichiers ---------------- */
@@ -1042,14 +1045,16 @@ function secBT(gid,R){const B=R.bt;let h='';if(!B)return card('backtest','Backte
  return card('backtest','Backtesting',h);}
 const hitTxt=(gid,r)=>r.m+' bon'+(r.m>1?'s':'')+' numéro'+(r.m>1?'s':'')+(gid==='em'?' + '+r.b+' étoile'+(r.b>1?'s':''):(r.b?' + le N° Chance':', sans le N° Chance'));
 function secTrack(gid){const g0=G[gid],all=S.grids.filter(g=>g.game===gid).slice().sort((a,b)=>a.target<b.target?1:a.target>b.target?-1:b.batch-a.batch||a.kind-b.kind),pl=all.filter(g=>g.played),np=all.filter(g=>!g.played),done=pl.filter(g=>g.result),exp=g0.k*g0.k/g0.n;
- const res=g=>g.result?'<b>'+hitTxt(gid,g.result)+'</b>'+(g.result.gain?'<br><span class="tag good">gain indicatif '+nf(g.result.gain,2)+' €</span>':'<br><span class="muted">non gagnante</span>'):'<span class="muted">en attente du tirage</span>';
+ const res=g=>g.result?'<b>'+hitTxt(gid,g.result)+'</b>'+(g.result.gain?'<br><span class="tag good">'+(g.result.real?'gain ':'gain estimé ')+nf(g.result.gain,2)+' €</span>':'<br><span class="muted">non gagnante, 0 €</span>'):'<span class="muted">en attente du tirage</span>';
  const when=g=>DAYS[E.dow(g.target)]+' '+fd(g.target)+(g.manual?'<br><span class="tag">mes numéros</span>':'')+(g.provisional?'<br><span class="tag bad">provisoire</span>':'');
  let h='<h3>Mes grilles jouées</h3>';
  if(!pl.length)h+='<p class="muted">Aucune grille notée comme jouée. Touchez « J’ai joué cette grille » sous une proposition, ou ajoutez une grille jouée avec vos propres numéros. Dès que le tirage est enregistré, le nombre de bons numéros s’affiche ici.</p>';
  else{const tm=done.reduce((x,g)=>x+g.result.m,0),gain=done.reduce((x,g)=>x+g.result.gain,0),best=done.reduce((m,g)=>!m||g.result.m>m.result.m||(g.result.m===m.result.m&&g.result.b>m.result.b)?g:m,null),wait=pl.length-done.length;
   h+='<ul class="kv"><li><b>'+pl.length+'</b> grille(s) jouée(s), dont <b>'+done.length+'</b> avec résultat connu'+(wait?' et '+wait+' en attente du tirage':'')+'</li>';
-  if(done.length)h+='<li>Bons numéros : <b>'+tm+'</b> au total, soit <b>'+nf(tm/done.length,2)+'</b> par grille (le hasard en donne '+nf(exp,2)+' en moyenne)</li><li>Meilleur résultat : <b>'+hitTxt(gid,best.result)+'</b>, tirage du '+fd(best.target)+'</li><li>Gains indicatifs : <b>'+nf(gain,2)+' €</b> pour '+nf(done.length*g0.price,2)+' € de mises</li>';
+  if(done.length)h+='<li>Bons numéros : <b>'+tm+'</b> au total, soit <b>'+nf(tm/done.length,2)+'</b> par grille (le hasard en donne '+nf(exp,2)+' en moyenne)</li><li>Meilleur résultat : <b>'+hitTxt(gid,best.result)+'</b>, tirage du '+fd(best.target)+'</li><li>Gains : <b>'+nf(gain,2)+' €</b> pour '+nf(done.length*g0.price,2)+' € de mises, soit <b>'+(gain-done.length*g0.price>0?'+':'')+nf(gain-done.length*g0.price,2)+' €</b>'+(done.some(g=>g.result.gain&&!g.result.real)?' (en partie estimés)':'')+'</li>';
   h+='</ul>'+table(['Tirage joué','Ma grille','Tirage réel','Résultat',''],pl.slice(0,80).map(g=>[when(g),balls(gid,g.nums,g.bonus,g.result&&g.result.draw.nums,g.result&&g.result.draw.bonus),g.result?balls(gid,g.result.draw.nums,g.result.draw.bonus):'<span class="muted">pas encore tiré</span>',res(g),g.manual?'<button class="link danger" data-act="del-grid" data-id="'+g.id+'">Supprimer</button>':'<button class="link" data-act="play" data-id="'+g.id+'">Je ne l’ai pas jouée</button>']),'track');}
+ const lp=cur(gid).slice().reverse().find(d=>d.pay);
+ if(lp)h+='<details><summary>Gains par rang au tirage du '+fd(lp.date)+'</summary>'+table(['Résultat','Gain par grille'],Object.keys(g0.gains).map(k=>{const q=k.split('+');return[hitTxt(gid,{m:+q[0],b:+q[1]}),lp.pay[k]?'<b>'+nf(lp.pay[k],2)+' €</b>':'<span class="muted">aucun gagnant</span>'];}),'track')+'<p class="muted">Montants officiels FDJ pour une grille simple. Ils changent à chaque tirage, sauf les petits rangs du Loto.</p></details>';
  h+='<div class="actions left"><button class="btn primary" data-act="add-played">'+ICON.plus+'Ajouter une grille que j’ai jouée</button></div>';
  if(np.length)h+='<details><summary>Propositions non jouées ('+np.length+')</summary>'+table(['Tirage visé','Grille proposée','Résultat',''],np.slice(0,60).map(g=>[when(g),balls(gid,g.nums,g.bonus,g.result&&g.result.draw.nums,g.result&&g.result.draw.bonus),res(g),'<button class="link" data-act="play" data-id="'+g.id+'">J’ai joué cette grille</button>']),'track')+'</details>';
  return card('suivi','Mes grilles et résultats',h,'Les cases entourées de vert sont les bons numéros.');}
