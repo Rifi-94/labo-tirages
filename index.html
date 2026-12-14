@@ -67,7 +67,7 @@ details{border-top:1px solid #ffffff12;margin-top:14px;padding-top:4px}summary{c
 label{display:flex;flex-direction:column;gap:5px;font-size:.88rem;color:var(--muted);font-weight:600}label.inline{flex-direction:row;align-items:center;gap:8px}label.check{flex-direction:row;align-items:center;gap:10px;color:var(--text);margin:12px 0;min-height:44px}label.check input{width:22px;height:22px;min-height:0}
 input,select{min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#0b1224;color:var(--text);font:16px inherit;max-width:100%}
 .mrow{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;min-width:0}.mrow legend{padding:0 6px;color:var(--muted);font-size:.85rem}
-.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:10px;margin-top:10px}.nums input{width:100%}.nums .bonus input{border-color:var(--accent)}.ferr{color:var(--bad);font-weight:600;margin:8px 0 0;min-height:0}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:10px;margin-top:10px}.nums input{width:100%}.nums .bonus input{border-color:var(--accent)}.chk-date{display:flex;flex-direction:column;gap:6px;font-weight:600}.chk-date select{width:100%}.chk-draw{display:flex;flex-direction:column;gap:10px;margin:14px 0 6px}.chk-draw .ball{min-width:40px;height:40px;font-size:1.02rem}.chk-title{margin:18px 0 4px;font-size:1.05rem}.chk-g{padding:10px 0;border-bottom:1px solid var(--line)}.chk-head{display:flex;justify-content:space-between;align-items:center;min-height:44px}.chk-row{display:flex;gap:4px;margin-top:6px}.chk-row select{flex:1 1 0;width:0;min-width:0;padding:6px 0;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center;font-weight:700;font-size:16px}.chk-row select.bonus{border-color:var(--accent);color:var(--accent)}.chk-row select.bonus:first-of-type,.chk-row select:not(.bonus)+select.bonus{margin-left:8px}.chk-row select.hit{border:2px solid var(--good);background:#123524;color:#fff}.chk-out{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:8px 0 0}.chk-total{margin:14px 0 0}.ferr{color:var(--bad);font-weight:600;margin:8px 0 0;min-height:0}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0 0}.seg button{min-height:44px;padding:0 18px;border:0;background:none;color:var(--muted);font:600 .9rem inherit;cursor:pointer}.seg button.on{background:var(--accent);color:var(--accent-ink)}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:22px;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto}dialog::backdrop{background:#000b}
 .tests{list-style:none;padding:0;columns:2 320px;font-size:.88rem}.tests li{display:flex;gap:6px;padding:3px 0;break-inside:avoid}.tests svg{width:16px;height:16px;flex:none;margin-top:3px}.tests .ok svg{color:var(--good)}.tests .ko{color:var(--bad)}
@@ -693,7 +693,7 @@ const FDJ_BASE='https://www.sto.api.fdj.fr/anonymous/service-draw-info/v3/docume
 for(const g in SRC)SRC[g].urls=SRC[g].urls.map(u=>FDJ_BASE+u);
 const MC_LEVELS={fast:{label:'Rapide',N:200000,H:300},std:{label:'Standard',N:1000000,H:1000},max:{label:'Intensif',N:5000000,H:4000}};
 const winFrom=()=>S.win==='all'?null:(new Date().getFullYear()-1)+'-01-01';const scope=gid=>{const f=winFrom();return f?S.draws[gid].filter(d=>d.date>=f):S.draws[gid];};
-const S={relay:null,win:'2y',tab:'em',draws:{em:[],loto:[]},res:{em:{},loto:{}},sync:{em:{status:'never'},loto:{status:'never'}},ignored:{em:[],loto:[]},grids:[],backtests:[],journal:[],job:{em:null,loto:null},urls:{em:SRC.em.urls.slice(),loto:SRC.loto.urls.slice()},mc:'std',sel:{em:1,loto:1},page:{em:0,loto:0},year:{em:'',loto:''},storage:true,workerOk:null,tests:null,note:{em:null,loto:null}};
+const S={relay:null,win:'2y',tab:'em',draws:{em:[],loto:[]},res:{em:{},loto:{}},sync:{em:{status:'never'},loto:{status:'never'}},ignored:{em:[],loto:[]},grids:[],backtests:[],journal:[],job:{em:null,loto:null},urls:{em:SRC.em.urls.slice(),loto:SRC.loto.urls.slice()},mc:'std',sel:{em:1,loto:1},chk:{em:null,loto:null},page:{em:0,loto:0},year:{em:'',loto:''},storage:true,workerOk:null,tests:null,note:{em:null,loto:null}};
 window.__LABO={S,E,DB};
 const sorted=gid=>S.draws[gid];
 const cur=gid=>S.draws[gid].filter(d=>!d.legacy);
@@ -932,6 +932,34 @@ function explain(gid,g){const sig=g.params.signal,t=g.typ,why=[];
   why.push('Profil : somme '+t.sum+', '+t.even+' pair(s), '+t.decades+' dizaines'+(g.pop.why.length?' ; motifs résiduels : '+g.pop.why.join(', '):'')+'.');}
  why.push(esc(G[gid].bonusLabel)+' : tirage uniforme, aucun critère ne permettant de les départager.');
  return'<ul class="why">'+why.map(w=>'<li>'+w+'</li>').join('')+'</ul>';}
+function chkBlank(gid){const g0=G[gid];return{nums:Array(g0.k).fill(0),bonus:Array(g0.bk).fill(0)};}
+function chkInit(gid,date){const p=S.grids.filter(g=>g.game===gid&&g.target===date).sort((a,b)=>(b.played?1:0)-(a.played?1:0)||b.batch-a.batch||a.kind-b.kind).slice(0,2).map(s=>({nums:s.nums.slice(),bonus:s.bonus.slice()}));while(p.length<2)p.push(chkBlank(gid));return{date,grids:p,res:[],err:[],msg:'',touched:false};}
+function chkState(gid){const D=cur(gid);if(!D.length)return null;let c=S.chk[gid];if(!c||!D.some(d=>d.date===c.date))c=S.chk[gid]=chkInit(gid,D[D.length-1].date);return c;}
+function chkSetDate(gid,date){const c=S.chk[gid];if(!c||!c.touched){S.chk[gid]=chkInit(gid,date);return;}c.date=date;c.res=[];c.err=[];c.msg='';}
+function chkAll(gid){const c=S.chk[gid],g0=G[gid],d=cur(gid).find(x=>x.date===c.date),bn=(E.periodOf(gid,c.date)||{}).bn||g0.bn,bl=g0.bk>1?'les 2 étoiles':'le N° Chance';c.res=[];c.err=[];c.msg='';let n=0;
+ c.grids.forEach((gr,i)=>{if(gr.nums.every(v=>!v)&&gr.bonus.every(v=>!v))return;n++;let e='';
+  if(gr.nums.some(v=>!v)||gr.bonus.some(v=>!v))e='Choisissez les '+g0.k+' numéros et '+bl+'.';
+  else if(new Set(gr.nums).size<gr.nums.length||new Set(gr.bonus).size<gr.bonus.length)e='Un même numéro est choisi deux fois.';
+  else if(gr.bonus.some(v=>v>bn))e='À cette date, '+(g0.bk>1?'les étoiles allaient':'le N° Chance allait')+' de 1 à '+bn+'.';
+  if(e){c.err[i]=e;return;}if(!d)return;
+  const nums=gr.nums.slice().sort((a,b)=>a-b),bonus=gr.bonus.slice().sort((a,b)=>a-b),r=E.evalGrid(gid,{nums,bonus},d),pg=d.pay&&d.pay[r.key];
+  c.res[i]={m:r.m,b:r.b,key:r.key,gain:pg||r.gain,real:!!pg,nums,bonus};});
+ if(!n)c.msg='Choisissez les numéros d’au moins une grille.';}
+function secCheck(gid){const c=chkState(gid);if(!c)return'';const g0=G[gid],D=cur(gid),d=D.find(x=>x.date===c.date),bn=(E.periodOf(gid,c.date)||{}).bn||g0.bn;
+ const opt=(v,max)=>'<option value="0">–</option>'+Array.from({length:max},(_,x)=>'<option value="'+(x+1)+'"'+(v===x+1?' selected':'')+'>'+(x+1)+'</option>').join('');
+ const sel=(gi,k,j,v,max,r,hitList,lab)=>'<select class="'+(k==='bonus'?'bonus':'')+(r&&v&&hitList.indexOf(v)>=0?' hit':'')+'" data-act="chk-n" data-g="'+gi+'" data-k="'+k+'" data-i="'+j+'" aria-label="Grille '+(gi+1)+', '+lab+'">'+opt(v,max)+'</select>';
+ let h='<label class="chk-date">Date du tirage<select data-act="chk-date">'+D.slice().reverse().map(x=>'<option value="'+x.date+'"'+(x.date===c.date?' selected':'')+'>'+DAYS[E.dow(x.date)]+' '+fd(x.date)+'</option>').join('')+'</select></label>';
+ h+='<div class="chk-draw"><span class="muted">Numéros tirés le '+DAYS[E.dow(d.date)]+' '+fd(d.date)+'</span>'+balls(gid,d.nums,d.bonus)+'</div><h3 class="chk-title">Mes grilles jouées</h3>';
+ c.grids.forEach((gr,gi)=>{const r=c.res[gi];
+  h+='<div class="chk-g"><div class="chk-head"><b>Grille '+(gi+1)+'</b>'+(c.grids.length>1?'<button class="link danger" data-act="chk-del" data-g="'+gi+'">Retirer</button>':'')+'</div><div class="chk-row">'+gr.nums.map((v,j)=>sel(gi,'nums',j,v,g0.n,r,d.nums,'numéro '+(j+1))).join('')+gr.bonus.map((v,j)=>sel(gi,'bonus',j,v,bn,r,d.bonus,g0.bk>1?'étoile '+(j+1):'N° Chance')).join('')+'</div>';
+  if(c.err[gi])h+='<p class="ferr" role="alert">'+esc(c.err[gi])+'</p>';
+  else if(r)h+='<p class="chk-out"><b>'+hitTxt(gid,r)+'</b>'+(r.gain?'<span class="tag good">'+(r.real?'Gain':'Gain estimé')+' : '+nf(r.gain,2)+' €</span>':'<span class="tag">0 €</span>')+'</p>';
+  h+='</div>';});
+ if(c.msg)h+='<p class="ferr" role="alert">'+esc(c.msg)+'</p>';
+ const done=c.res.filter(Boolean);
+ if(done.length){const tot=done.reduce((x,r)=>x+r.gain,0);h+='<p class="chk-total">Total : <b>'+nf(tot,2)+' €</b> de gains pour '+done.length+' grille'+(done.length>1?'s':'')+' vérifiée'+(done.length>1?'s':'')+' ('+nf(done.length*g0.price,2)+' € de mises)'+(done.some(r=>r.gain&&!r.real)?', en partie estimés':'')+'.</p>';}
+ h+='<div class="actions left"><button class="btn primary" data-act="chk-go">Check des gains</button><button class="btn ghost" data-act="chk-add">'+ICON.plus+'Ajouter une grille</button>'+(done.length?'<button class="btn ghost" data-act="chk-save">Ajouter à Mes grilles</button>':'')+'</div>';
+ return card('verif','Vérifier un tirage passé',h);}
 function secGrids(gid,I){const lb=latestBatch(gid),R=S.res[gid],busy=!!S.job[gid]&&!R.lab;let h='';
  if(!I.complete)h+='<div class="alert err">'+ICON.warn+'<div><b>Génération suspendue.</b> L’historique est incomplet : aucune grille ne peut être présentée comme fondée sur l’historique complet. Une sélection provisoire reste possible.</div></div>';
  else if(S.sync[gid].status!=='ok')h+='<div class="alert warn">'+ICON.warn+'<div>L’historique local ne présente pas de trou, mais sa mise à jour n’a pas pu être vérifiée sur Internet pendant cette session.</div></div>';
@@ -1084,9 +1112,9 @@ function render(){const gid=S.tab,I=integrity(gid),R=S.res[gid],A=R.analysis;doc
  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===gid;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);});
  let h=statusStrip(gid,I)+alerts(gid,I)+progressBox(gid);
  if(!I.total){h+=emptyState(gid)+secProba(gid,null)+secData(gid,I);}
- else{const secs=[['grilles','Grilles'],['rigueur','Bilan'],['frequences','Fréquences'],['ecarts','Écarts'],['associations','Associations'],['distributions','Distributions'],['temporel','Temporel'],['anomalies','Anomalies'],['probabilites','Probabilités'],['montecarlo','Monte-Carlo'],['modeles','Modèles'],['backtest','Backtesting'],['suivi','Mes grilles'],['donnees','Données']];
+ else{const secs=[['verif','Vérifier'],['grilles','Grilles'],['rigueur','Bilan'],['frequences','Fréquences'],['ecarts','Écarts'],['associations','Associations'],['distributions','Distributions'],['temporel','Temporel'],['anomalies','Anomalies'],['probabilites','Probabilités'],['montecarlo','Monte-Carlo'],['modeles','Modèles'],['backtest','Backtesting'],['suivi','Mes grilles'],['donnees','Données']];
   h+='<nav class="subnav" aria-label="Sections">'+secs.map(s=>'<a href="#'+s[0]+'">'+s[1]+'</a>').join('')+'</nav>';
-  h+=secGrids(gid,I)+(A&&!A.insufficient?secRigor(gid,R):'');
+  h+=secCheck(gid)+secGrids(gid,I)+(A&&!A.insufficient?secRigor(gid,R):'');
   if(A&&!A.insufficient)h+=secFreq(gid,A)+secGaps(gid,A)+secAssoc(gid,A)+secDist(gid,A)+secTemporal(gid,A)+secAnom(gid,A)+secProba(gid,A)+secMC(gid,R)+secLab(gid,R)+secBT(gid,R);
   else if(A&&A.insufficient)h+=card('frequences','Analyses','<p>Seulement '+A.T+' tirage(s) au format actuel : au moins 30 sont nécessaires pour une analyse statistique. Importez l’historique complet.</p>')+secProba(gid,null);
   else h+=card('frequences','Analyses','<p class="muted">'+(S.job[gid]?'Analyse statistique en cours…':'Analyse non disponible.')+'</p>')+secProba(gid,null);
@@ -1107,6 +1135,14 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  else if(a==='gen')generate(gid,false,false);
  else if(a==='gen-prov')generate(gid,true,false);
  else if(a==='play'){const g=S.grids.find(x=>String(x.id)===b.dataset.id);if(!g)return;g.played=!g.played;g.playedAt=g.played?Date.now():null;await DB.put('grids',g).catch(()=>{});const y=window.scrollY;render();window.scrollTo(0,y);toast(g.played?'Grille notée comme jouée pour le tirage du '+fd(g.target)+'.':'Grille retirée de vos grilles jouées.');}
+ else if(a==='chk-go'||a==='chk-add'||a==='chk-del'){const c=S.chk[gid];if(!c)return;
+  if(a==='chk-go')chkAll(gid);else if(a==='chk-add'){c.grids.push(chkBlank(gid));c.touched=true;}else{const i=+b.dataset.g;c.grids.splice(i,1);c.res.splice(i,1);c.err.splice(i,1);c.touched=true;}
+  const y=window.scrollY;render();window.scrollTo(0,y);}
+ else if(a==='chk-save'){const c=S.chk[gid];if(!c)return;let n=0;
+  for(const r of c.res){if(!r)continue;const same=S.grids.find(g=>g.game===gid&&g.target===c.date&&g.nums.join()===r.nums.join()&&g.bonus.join()===r.bonus.join());
+   if(same){if(same.played)continue;same.played=true;same.playedAt=Date.now();await DB.put('grids',same).catch(()=>{});n++;}
+   else{const now=Date.now()+n,rec={game:gid,batch:now,createdAt:now,target:c.date,kind:0,nums:r.nums.slice(),bonus:r.bonus.slice(),provisional:false,auto:false,manual:true,played:true,playedAt:now,result:null,params:{manual:true}};S.grids.push(rec);await DB.put('grids',rec).catch(()=>{});n++;}}
+  await resolveGrids(gid);const y=window.scrollY;render();window.scrollTo(0,y);toast(n?n+' grille'+(n>1?'s':'')+' ajoutée'+(n>1?'s':'')+' à Mes grilles (tirage du '+fd(c.date)+').':'Ces grilles sont déjà dans Mes grilles.');}
  else if(a==='add-played')playedDialog(gid);
  else if(a==='del-grid'){const g=S.grids.find(x=>String(x.id)===b.dataset.id);if(!g||!await ask('Supprimer cette grille ?','Grille du '+fd(g.target)+' : '+g.nums.join('-')+' / '+g.bonus.join('-')+'.','Supprimer',true))return;S.grids=S.grids.filter(x=>x!==g);await DB.del('grids',g.id);render();}
  else if(a==='copy'){const g=S.grids.find(x=>String(x.id)===b.dataset.id);if(!g)return;const txt=G[gid].name+' — tirage du '+fd(g.target)+' : '+g.nums.join(' - ')+' | '+G[gid].bonusLabel+' : '+g.bonus.join(' - ');
@@ -1125,6 +1161,8 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
 document.addEventListener('change',ev=>{const t=ev.target,a=t.dataset&&t.dataset.act,gid=S.tab;if(!a)return;
  if(a==='files'){importFiles(t.files);t.value='';}
  else if(a==='restore'){readFile(t.files[0]).then(u=>{try{restoreBackup(JSON.parse(E.decodeText(u)));}catch(e){toast('Fichier de sauvegarde illisible.');}});t.value='';}
+ else if(a==='chk-date'){chkSetDate(gid,t.value);const y=window.scrollY;render();window.scrollTo(0,y);}
+ else if(a==='chk-n'){const c=S.chk[gid],gi=+t.dataset.g;if(!c)return;c.grids[gi][t.dataset.k][+t.dataset.i]=+t.value;c.touched=true;if(c.res[gi]||c.err[gi]||c.msg){c.res[gi]=null;c.err[gi]='';c.msg='';const y=window.scrollY;render();window.scrollTo(0,y);}}
  else if(a==='selnum'){S.sel[gid]=+t.value;const y=window.scrollY;render();window.scrollTo(0,y);}
  else if(a==='year'){S.year[gid]=t.value;S.page[gid]=0;const y=window.scrollY;render();window.scrollTo(0,y);}
  else if(a==='mclevel'){S.mc=t.value;DB.set('mc',S.mc);}
